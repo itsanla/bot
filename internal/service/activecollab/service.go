@@ -176,12 +176,10 @@ func (s *Service) Run(ctx context.Context) error {
 
 		msg, title := s.formatMessage(ctx, n, payload.Related)
 		project, _ := projectOf(n, payload.Related)
-		thread, msgID, err := s.sendToThread(s.threadFor(n, payload.Related), project.ID, msg)
-		if err != nil {
+		if err := s.deliver(ctx, n, payload.Related, project.ID, msg); err != nil {
 			log.Printf("[ActiveCollab] Failed to send telegram message for #%d: %v", n.ID, err)
 			return err
 		}
-		s.forwardAttachments(ctx, n, payload.Related, thread, msgID)
 
 		_ = s.db.RecordNotification(s.Name(), n.ID, n.Class, title, "")
 		_ = s.db.SetLastEventID(s.Name(), n.ID)

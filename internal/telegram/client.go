@@ -77,17 +77,103 @@ func (c *Client) SendMessageToThread(threadID, replyTo int64, text string) (int6
 	return sent.MessageID, nil
 }
 
-// SendFile uploads a file to a topic as a reply to replyTo. asPhoto shows an image inline;
-// Telegram rejects photos that are too large or oddly shaped, in which case the caller
-// should retry with asPhoto false.
-func (c *Client) SendFile(threadID, replyTo int64, name string, data []byte, caption string, asPhoto bool) error {
+// MediaFile is one file to upload. Photo shows it inline; Telegram rejects photos that are
+// too large or oddly shaped, so the caller should retry such files as documents.
+type MediaFile struct {
+	Name  string
+	Data  []byte
+	Photo bool
+}
+
+// SendFile uploads one file to a topic and returns the id of the sent message. The caption
+// (HTML, at most 1024 characters) is shown under the file. A zero replyTo sends a plain message.
+func (c *Client) SendFile(threadID, replyTo int64, f MediaFile, caption string) (int64, error) {
 	method, field := "sendDocument", "document"
-	if asPhoto {
+	if f.Photo {
 		method, field = "sendPhoto", "photo"
 	}
 
 	var body bytes.Buffer
 	w := multipart.NewWriter(&body)
+	c.writeTarget(w, threadID, replyTo)
+	if caption != "" {
+		_ = w.WriteField("caption", caption)
+		_ = w.WriteField("parse_mode", "HTML")
+	}
+	part, err := w.CreateFormFile(field, f.Name)
+	if err != nil {
+		return 0, fmt.Errorf("failed to build multipart body: %w", err)
+	}
+	if _, err := part.Write(f.Data); err != nil {
+		return 0, fmt.Errorf("failed to build multipart body: %w", err)
+	}
+
+	raw, err := c.upload(method, w, &body)
+	if err != nil {
+		return 0, err
+	}
+	log.Printf("[Telegram] %s %q sent to chat %d thread %d", method, f.Name, c.chatID, threadID)
+	var sent struct {
+		MessageID int64 `json:"message_id"`
+	}
+	_ = json.Unmarshal(raw, &sent)
+	return sent.MessageID, nil
+}
+
+// SendMediaGroup uploads 2 to 10 files as one album and returns the id of its first message.
+// All files must be photos or all documents. The caption goes on the first file.
+func (c *Client) SendMediaGroup(threadID, replyTo int64, files []MediaFile, caption string) (int64, error) {
+	var body bytes.Buffer
+	w := multipart.NewWriter(&body)
+	c.writeTarget(w, threadID, replyTo)
+
+	type item struct {
+		Type      string `json:"type"`
+		Media     string `json:"media"`
+		Caption   string `json:"caption,omitempty"`
+		ParseMode string `json:"parse_mode,omitempty"`
+	}
+	items := make([]item, len(files))
+	for i, f := range files {
+		kind := "document"
+		if f.Photo {
+			kind = "photo"
+		}
+		items[i] = item{Type: kind, Media: fmt.Sprintf("attach://f%d", i)}
+		if i == 0 && caption != "" {
+			items[i].Caption = caption
+			items[i].ParseMode = "HTML"
+		}
+		part, err := w.CreateFormFile(fmt.Sprintf("f%d", i), f.Name)
+		if err != nil {
+			return 0, fmt.Errorf("failed to build multipart body: %w", err)
+		}
+		if _, err := part.Write(f.Data); err != nil {
+			return 0, fmt.Errorf("failed to build multipart body: %w", err)
+		}
+	}
+	mediaJSON, err := json.Marshal(items)
+	if err != nil {
+		return 0, fmt.Errorf("failed to marshal media group: %w", err)
+	}
+	_ = w.WriteField("media", string(mediaJSON))
+
+	raw, err := c.upload("sendMediaGroup", w, &body)
+	if err != nil {
+		return 0, err
+	}
+	log.Printf("[Telegram] sendMediaGroup of %d files sent to chat %d thread %d", len(files), c.chatID, threadID)
+	var sent []struct {
+		MessageID int64 `json:"message_id"`
+	}
+	_ = json.Unmarshal(raw, &sent)
+	if len(sent) == 0 {
+		return 0, nil
+	}
+	return sent[0].MessageID, nil
+}
+
+func (c *Client) writeTarget(w *multipart.Writer, threadID, replyTo int64) {
 	_ = w.WriteField("chat_id", strconv.FormatInt(c.chatID, 10))
 	if threadID != 0 {
 		_ = w.WriteField("message_thread_id", strconv.FormatInt(threadID, 10))
@@ -95,47 +181,38 @@ func (c *Client) SendFile(threadID, replyTo int64, name string, data []byte, cap
 	if replyTo != 0 {
 		_ = w.WriteField("reply_to_message_id", strconv.FormatInt(replyTo, 10))
 	}
-	if caption != "" {
-		_ = w.WriteField("caption", caption)
-		_ = w.WriteField("parse_mode", "HTML")
-	}
-	part, err := w.CreateFormFile(field, name)
-	if err != nil {
-		return fmt.Errorf("failed to build multipart body: %w", err)
-	}
-	if _, err := part.Write(data); err != nil {
-		return fmt.Errorf("failed to build multipart body: %w", err)
-	}
+}
+
+func (c *Client) upload(method string, w *multipart.Writer, body *bytes.Buffer) (json.RawMessage, error) {
 	if err := w.Close(); err != nil {
-		return fmt.Errorf("failed to build multipart body: %w", err)
+		return nil, fmt.Errorf("failed to build multipart body: %w", err)
 	}
 
 	url := fmt.Sprintf("https://api.telegram.org/bot%s/%s", c.botToken, method)
-	req, err := http.NewRequest(http.MethodPost, url, &body)
+	req, err := http.NewRequest(http.MethodPost, url, body)
 	if err != nil {
-		return fmt.Errorf("failed to create http request: %w", err)
+		return nil, fmt.Errorf("failed to create http request: %w", err)
 	}
 	req.Header.Set("Content-Type", w.FormDataContentType())
 
 	resp, err := c.uploadHTTP.Do(req)
 	if err != nil {
-		return fmt.Errorf("http request to telegram failed: %w", err)
+		return nil, fmt.Errorf("http request to telegram failed: %w", err)
 	}
 	defer resp.Body.Close()
 
 	respBytes, err := io.ReadAll(resp.Body)
 	if err != nil {
-		return fmt.Errorf("failed to read telegram response: %w", err)
+		return nil, fmt.Errorf("failed to read telegram response: %w", err)
 	}
 	var tgResp telegramResponse
 	if err := json.Unmarshal(respBytes, &tgResp); err != nil {
-		return fmt.Errorf("failed to parse telegram response (%s): %w", string(respBytes), err)
+		return nil, fmt.Errorf("failed to parse telegram response (%s): %w", string(respBytes), err)
 	}
 	if !tgResp.OK {
-		return fmt.Errorf("telegram API error [%d]: %s", tgResp.ErrorCode, tgResp.Description)
+		return nil, fmt.Errorf("telegram API error [%d]: %s", tgResp.ErrorCode, tgResp.Description)
 	}
-	log.Printf("[Telegram] %s %q sent to chat %d thread %d", method, name, c.chatID, threadID)
-	return nil
+	return tgResp.Result, nil
 }
 
 // CreateForumTopic creates a topic in the configured forum chat and returns its thread id.

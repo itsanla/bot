@@ -44,12 +44,14 @@ yang tidak bisa dikaitkan ke project jatuh ke General.
 - Topik yang dihapus di Telegram dilupakan dan dibuat ulang pada event berikutnya.
 - Untuk DM biasa, semuanya tetap berjalan tanpa topik (thread 0).
 
-## 📎 Format pesan dan lampiran (v1.3.0)
+## 📎 Format pesan dan lampiran (v1.4.0)
 
-Pesan teks tanpa ikon: judul tebal, `Task`, `Oleh`, isi komentar sebagai kutipan, lalu tautan. Lampiran komentar
-(pada komentar baru) dan lampiran task (pada task baru atau dialihkan) diunduh lewat API dan dikirim sebagai balasan pesan teks:
-gambar PNG/JPEG/WebP sampai 10 MB sebagai foto, selain itu sebagai dokumen sampai 50 MB. Berkas yang gagal atau terlalu besar
-diganti tautan ke lampirannya. Tiap lampiran hanya dikirim sekali (tabel `sent_attachments`).
+Pesan teks tanpa ikon: judul tebal, `Task`, `Oleh`, isi komentar sebagai kutipan, lalu tautan. Satu notifikasi = satu pesan Telegram.
+Lampiran komentar (komentar baru) dan lampiran task (task baru atau dialihkan) diunduh lewat API dan dikirim bersama teksnya:
+teks menjadi caption file; beberapa gambar menjadi satu album (maks 10), dengan caption di gambar pertama. Gambar PNG/JPEG/WebP
+sampai 10 MB tampil sebagai foto, selain itu dokumen sampai 50 MB. Kalau teks lebih dari 1024 karakter (batas caption), teks
+dikirim lebih dulu dan file menyusul sebagai balasannya. Berkas yang gagal atau terlalu besar diganti tautan di teks.
+Tiap lampiran hanya dikirim sekali (tabel `sent_attachments`).
 
 ---
 
