@@ -15,6 +15,7 @@ type Client struct {
 	baseURL    string
 	token      string
 	httpClient *http.Client
+	downloadHTTP *http.Client
 
 	userCacheMu sync.RWMutex
 	userCache   map[int64]string
@@ -27,6 +28,9 @@ func NewClient(baseURL, token string) *Client {
 		token:   token,
 		httpClient: &http.Client{
 			Timeout: 20 * time.Second,
+		},
+		downloadHTTP: &http.Client{
+			Timeout: 120 * time.Second,
 		},
 		userCache: make(map[int64]string),
 	}
@@ -152,4 +156,39 @@ func (c *Client) GetProjects(ctx context.Context) ([]Project, error) {
 		return nil, fmt.Errorf("failed to parse activecollab projects: %w", err)
 	}
 	return projects, nil
+}
+
+// DownloadAttachment fetches the original file of an attachment. Files above maxBytes are
+// not read: ok is false and the caller should link to the attachment instead.
+func (c *Client) DownloadAttachment(ctx context.Context, id int64, maxBytes int64) (data []byte, ok bool, err error) {
+	url := fmt.Sprintf("%s/api/v1/attachments/%d/download", c.baseURL, id)
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return nil, false, fmt.Errorf("failed to create request: %w", err)
+	}
+	req.Header.Set("X-Angie-AuthApiToken", c.token)
+	req.Header.Set("User-Agent", "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36")
+
+	resp, err := c.downloadHTTP.Do(req)
+	if err != nil {
+		return nil, false, fmt.Errorf("request to activecollab failed: %w", err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return nil, false, fmt.Errorf("activecollab API returned HTTP %d for attachment %d", resp.StatusCode, id)
+	}
+	if resp.ContentLength > maxBytes {
+		return nil, false, nil
+	}
+
+	data, err = io.ReadAll(io.LimitReader(resp.Body, maxBytes+1))
+	if err != nil {
+		return nil, false, fmt.Errorf("failed to read attachment %d: %w", id, err)
+	}
+	if int64(len(data)) > maxBytes {
+		return nil, false, nil
+	}
+	return data, true, nil
 }

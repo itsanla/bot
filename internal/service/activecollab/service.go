@@ -124,11 +124,11 @@ func (s *Service) Run(ctx context.Context) error {
 		}
 
 		initMsg := fmt.Sprintf(
-			"🤖 <b>ActiveCollab Service Aktif!</b>\n\n"+
-				"• Server: <code>%s</code>\n"+
-				"• Memantau update baru mulai ID: <b>#%d</b>\n"+
-				"• Interval polling: <b>%v</b>\n"+
-				"• Jam hening: <b>%02d:00 - %02d:00 WIB</b> (Polling mati saat tidur)\n\n"+
+			"<b>ActiveCollab Service Aktif</b>\n\n"+
+				"Server: <code>%s</code>\n"+
+				"Memantau update baru mulai ID: <b>#%d</b>\n"+
+				"Interval polling: <b>%v</b>\n"+
+				"Jam hening: <b>%02d:00 - %02d:00 WIB</b> (polling mati saat tidur)\n\n"+
 				"Notifikasi task dan komentar akan otomatis masuk ke sini.",
 			html.EscapeString(s.baseURL), maxID, s.interval, s.quietStart, s.quietEnd,
 		)
@@ -176,10 +176,12 @@ func (s *Service) Run(ctx context.Context) error {
 
 		msg, title := s.formatMessage(ctx, n, payload.Related)
 		project, _ := projectOf(n, payload.Related)
-		if err := s.sendToThread(s.threadFor(n, payload.Related), project.ID, msg); err != nil {
+		thread, msgID, err := s.sendToThread(s.threadFor(n, payload.Related), project.ID, msg)
+		if err != nil {
 			log.Printf("[ActiveCollab] Failed to send telegram message for #%d: %v", n.ID, err)
 			return err
 		}
+		s.forwardAttachments(ctx, n, payload.Related, thread, msgID)
 
 		_ = s.db.RecordNotification(s.Name(), n.ID, n.Class, title, "")
 		_ = s.db.SetLastEventID(s.Name(), n.ID)
@@ -196,12 +198,10 @@ func (s *Service) Run(ctx context.Context) error {
 }
 
 func (s *Service) formatMessage(ctx context.Context, n Notification, related RelatedEntities) (string, string) {
-	icon, actionText := getActionMeta(n.Class)
+	actionText := actionLabel(n.Class)
 
-	// Resolve sender name
 	senderName := s.client.GetUserName(ctx, n.SenderID)
 
-	// Resolve target
 	targetType := n.ParentType
 	targetName := ""
 	webURL := s.baseURL
@@ -231,51 +231,60 @@ func (s *Service) formatMessage(ctx context.Context, n Notification, related Rel
 		targetName = fmt.Sprintf("%s #%d", targetType, n.ParentID)
 	}
 
-	// Comment excerpt if present
 	commentSnippet := ""
 	if n.CommentID > 0 {
 		commentIDStr := strconv.FormatInt(n.CommentID, 10)
 		if comm, ok := related.Comment[commentIDStr]; ok && comm.BodyPlainText != "" {
-			body := strings.TrimSpace(comm.BodyPlainText)
-			if len(body) > 280 {
-				body = body[:280] + "..."
-			}
-			commentSnippet = body
+			commentSnippet = clip(strings.TrimSpace(comm.BodyPlainText), maxCommentRunes)
 		}
 	}
 
 	var sb strings.Builder
-	sb.WriteString(fmt.Sprintf("%s <b>[ActiveCollab] %s</b>\n\n", icon, actionText))
-	sb.WriteString(fmt.Sprintf("👤 <b>Oleh:</b> %s\n", html.EscapeString(senderName)))
-	sb.WriteString(fmt.Sprintf("📋 <b>%s:</b> %s\n", html.EscapeString(targetType), html.EscapeString(targetName)))
+	sb.WriteString(fmt.Sprintf("<b>%s</b>\n", actionText))
+	sb.WriteString(fmt.Sprintf("<b>%s:</b> %s\n", html.EscapeString(targetType), html.EscapeString(targetName)))
+	sb.WriteString(fmt.Sprintf("<b>Oleh:</b> %s\n", html.EscapeString(senderName)))
 
 	if commentSnippet != "" {
-		sb.WriteString(fmt.Sprintf("\n💬 <i>\"%s\"</i>\n", html.EscapeString(commentSnippet)))
+		sb.WriteString(fmt.Sprintf("\n<blockquote>%s</blockquote>\n", html.EscapeString(commentSnippet)))
 	}
 
-	sb.WriteString(fmt.Sprintf("\n🔗 <a href=\"%s\">Buka di ActiveCollab</a>", webURL))
+	sb.WriteString(fmt.Sprintf("\n<a href=\"%s\">Buka di ActiveCollab</a>", webURL))
 
 	return sb.String(), targetName
 }
 
-func getActionMeta(cls string) (string, string) {
+const maxCommentRunes = 1000
+
+// clip shortens text to at most max runes; cutting on bytes would split multi-byte characters.
+func clip(text string, max int) string {
+	r := []rune(text)
+	if len(r) <= max {
+		return text
+	}
+	return string(r[:max]) + "..."
+}
+
+func actionLabel(cls string) string {
 	switch cls {
 	case "NewCommentNotification":
-		return "💬", "Komentar Baru"
+		return "Komentar Baru"
 	case "NewTaskNotification":
-		return "📌", "Task Baru"
+		return "Task Baru"
 	case "TaskReassignedNotification":
-		return "🔄", "Task Dialihkan"
+		return "Task Dialihkan"
+	case "TaskCompletedNotification":
+		return "Task Selesai"
 	case "NewSubtaskNotification":
-		return "📝", "Subtask Baru"
+		return "Subtask Baru"
 	case "SubtaskReassignedNotification":
-		return "🔄", "Subtask Dialihkan"
+		return "Subtask Dialihkan"
 	case "NewProjectNotification":
-		return "📁", "Project Baru"
+		return "Project Baru"
 	case "NewReactionNotification":
-		return "👍", "Reaksi Baru"
+		return "Reaksi Baru"
+	case "CompletedParentTaskDependencyNotification":
+		return "Dependensi Task Selesai"
 	default:
-		name := strings.TrimSuffix(cls, "Notification")
-		return "🔔", name
+		return strings.TrimSuffix(cls, "Notification")
 	}
 }

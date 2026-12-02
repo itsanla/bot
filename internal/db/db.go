@@ -77,6 +77,11 @@ func (d *DB) migrate() error {
 		created_at DATETIME NOT NULL
 	);
 
+	CREATE TABLE IF NOT EXISTS sent_attachments (
+		attachment_id INTEGER PRIMARY KEY,
+		sent_at DATETIME NOT NULL
+	);
+
 	CREATE TABLE IF NOT EXISTS service_runs (
 		id INTEGER PRIMARY KEY AUTOINCREMENT,
 		service_name TEXT NOT NULL,
@@ -181,5 +186,19 @@ func (d *DB) CountProjectTopics() (int, error) {
 // DeleteProjectTopic forgets the topic bound to a project, e.g. after it was deleted in Telegram.
 func (d *DB) DeleteProjectTopic(projectID int64) error {
 	_, err := d.conn.Exec("DELETE FROM project_topics WHERE project_id = ?", projectID)
+	return err
+}
+
+// IsAttachmentSent reports whether an attachment was already forwarded, so a task that is
+// reassigned later does not send its files again.
+func (d *DB) IsAttachmentSent(attachmentID int64) (bool, error) {
+	var n int
+	err := d.conn.QueryRow("SELECT COUNT(*) FROM sent_attachments WHERE attachment_id = ?", attachmentID).Scan(&n)
+	return n > 0, err
+}
+
+// RecordAttachmentSent marks an attachment as forwarded.
+func (d *DB) RecordAttachmentSent(attachmentID int64) error {
+	_, err := d.conn.Exec("INSERT OR IGNORE INTO sent_attachments (attachment_id, sent_at) VALUES (?, ?)", attachmentID, time.Now())
 	return err
 }

@@ -12,6 +12,14 @@ type Notification struct {
 	CreatedOn  int64  `json:"created_on"`
 }
 
+type Attachment struct {
+	ID       int64  `json:"id"`
+	Name     string `json:"name"`
+	MimeType string `json:"mime_type"`
+	Size     int64  `json:"size"`
+	URLPath  string `json:"url_path"`
+}
+
 type Task struct {
 	ID            int64  `json:"id"`
 	Name          string `json:"name"`
@@ -20,6 +28,7 @@ type Task struct {
 	URLPath       string `json:"url_path"`
 	CreatedByName string `json:"created_by_name"`
 	BodyPlainText string `json:"body_plain_text"`
+	Attachments   []Attachment `json:"attachments"`
 }
 
 type Project struct {
@@ -35,6 +44,7 @@ type Comment struct {
 	ParentType    string `json:"parent_type"`
 	ParentID      int64  `json:"parent_id"`
 	URLPath       string `json:"url_path"`
+	Attachments   []Attachment `json:"attachments"`
 }
 
 type User struct {

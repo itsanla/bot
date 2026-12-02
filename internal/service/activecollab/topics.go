@@ -60,8 +60,8 @@ func (s *Service) ensureTopic(p Project) (int64, error) {
 	if p.URLPath != "" {
 		url = s.baseURL + p.URLPath
 	}
-	_ = s.tg.SendMessageToThread(threadID, fmt.Sprintf(
-		"📁 <b>%s</b>\n\nNotifikasi project ini masuk ke topik ini.\n\n🔗 <a href=\"%s\">Buka di ActiveCollab</a>",
+	_, _ = s.tg.SendMessageToThread(threadID, 0, fmt.Sprintf(
+		"<b>%s</b>\n\nNotifikasi project ini masuk ke topik ini.\n\n<a href=\"%s\">Buka di ActiveCollab</a>",
 		html.EscapeString(p.Name), url,
 	))
 	time.Sleep(time.Second)
@@ -119,14 +119,16 @@ func (s *Service) threadFor(n Notification, related RelatedEntities) int64 {
 	return threadID
 }
 
-// sendToThread posts to a project topic. A topic deleted in Telegram is forgotten so the
-// next event recreates it, and this message falls back to General.
-func (s *Service) sendToThread(threadID int64, projectID int64, msg string) error {
-	err := s.tg.SendMessageToThread(threadID, msg)
+// sendToThread posts to a project topic and returns the thread actually used with the sent
+// message id. A topic deleted in Telegram is forgotten so the next event recreates it, and
+// this message falls back to General.
+func (s *Service) sendToThread(threadID int64, projectID int64, msg string) (usedThread, msgID int64, err error) {
+	msgID, err = s.tg.SendMessageToThread(threadID, 0, msg)
 	if err != nil && threadID != 0 && strings.Contains(err.Error(), "message thread not found") {
 		log.Printf("[ActiveCollab] Topic %d for project #%d is gone, forgetting it", threadID, projectID)
 		_ = s.db.DeleteProjectTopic(projectID)
-		return s.tg.SendMessageToThread(0, msg)
+		msgID, err = s.tg.SendMessageToThread(0, 0, msg)
+		return 0, msgID, err
 	}
-	return err
+	return threadID, msgID, err
 }
