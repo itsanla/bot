@@ -70,7 +70,7 @@ func main() {
 		_ = json.NewEncoder(w).Encode(map[string]interface{}{
 			"status":  "ok",
 			"service": "itsanla/bot",
-			"version": "v1.1.0",
+			"version": "v1.2.0",
 		})
 	})
 
@@ -84,7 +84,7 @@ func main() {
 		_ = json.NewEncoder(w).Encode(map[string]interface{}{
 			"status":            "running",
 			"service":           "itsanla/bot",
-			"version":           "v1.1.0",
+			"version":           "v1.2.0",
 			"uptime_seconds":    int64(time.Since(startTime).Seconds()),
 			"active_services":   []string{"activecollab"},
 			"ac_last_event_id":  lastID,

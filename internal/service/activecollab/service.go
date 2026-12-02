@@ -26,6 +26,8 @@ type Service struct {
 	loc          *time.Location
 	inQuietHours bool
 
+	lastProjectSync time.Time
+
 	triageURL    string
 	triageSecret string
 	triageHTTP   *http.Client
@@ -91,6 +93,8 @@ func (s *Service) Run(ctx context.Context) error {
 		log.Printf("[ActiveCollab] Exiting quiet hours (current: %02d:%02d %s). Resuming active polling.",
 			now.Hour(), now.Minute(), s.loc.String())
 	}
+
+	s.syncProjects(ctx)
 
 	lastID, err := s.db.GetLastEventID(s.Name())
 	if err != nil {
@@ -171,7 +175,8 @@ func (s *Service) Run(ctx context.Context) error {
 		}
 
 		msg, title := s.formatMessage(ctx, n, payload.Related)
-		if err := s.tg.SendMessage(msg); err != nil {
+		project, _ := projectOf(n, payload.Related)
+		if err := s.sendToThread(s.threadFor(n, payload.Related), project.ID, msg); err != nil {
 			log.Printf("[ActiveCollab] Failed to send telegram message for #%d: %v", n.ID, err)
 			return err
 		}

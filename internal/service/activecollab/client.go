@@ -119,3 +119,37 @@ func (c *Client) refreshUserCache(ctx context.Context) {
 		c.userCache[u.ID] = name
 	}
 }
+
+// GetProjects returns the active projects visible to the token's owner, that is the
+// projects the user is a member of.
+func (c *Client) GetProjects(ctx context.Context) ([]Project, error) {
+	url := fmt.Sprintf("%s/api/v1/projects", c.baseURL)
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create request: %w", err)
+	}
+	req.Header.Set("X-Angie-AuthApiToken", c.token)
+	req.Header.Set("User-Agent", "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36")
+	req.Header.Set("Accept", "application/json")
+
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("request to activecollab failed: %w", err)
+	}
+	defer resp.Body.Close()
+
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read activecollab response body: %w", err)
+	}
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("activecollab API returned HTTP %d: %s", resp.StatusCode, string(body))
+	}
+
+	var projects []Project
+	if err := json.Unmarshal(body, &projects); err != nil {
+		return nil, fmt.Errorf("failed to parse activecollab projects: %w", err)
+	}
+	return projects, nil
+}

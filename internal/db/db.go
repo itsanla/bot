@@ -70,6 +70,13 @@ func (d *DB) migrate() error {
 		UNIQUE(service_name, event_id)
 	);
 
+	CREATE TABLE IF NOT EXISTS project_topics (
+		project_id INTEGER PRIMARY KEY,
+		name TEXT NOT NULL,
+		thread_id INTEGER NOT NULL,
+		created_at DATETIME NOT NULL
+	);
+
 	CREATE TABLE IF NOT EXISTS service_runs (
 		id INTEGER PRIMARY KEY AUTOINCREMENT,
 		service_name TEXT NOT NULL,
@@ -140,5 +147,39 @@ func (d *DB) RecordRun(serviceName, status string, itemsProcessed int, errorMsg 
 	VALUES (?, ?, ?, ?, ?, ?);
 	`
 	_, err := d.conn.Exec(query, serviceName, status, itemsProcessed, errorMsg, durationMs, time.Now())
+	return err
+}
+
+// GetProjectTopic returns the forum thread bound to a project. ok is false when none exists yet.
+func (d *DB) GetProjectTopic(projectID int64) (threadID int64, ok bool, err error) {
+	err = d.conn.QueryRow("SELECT thread_id FROM project_topics WHERE project_id = ?", projectID).Scan(&threadID)
+	if err == sql.ErrNoRows {
+		return 0, false, nil
+	}
+	if err != nil {
+		return 0, false, err
+	}
+	return threadID, true, nil
+}
+
+// SaveProjectTopic binds a project to its forum thread.
+func (d *DB) SaveProjectTopic(projectID int64, name string, threadID int64) error {
+	_, err := d.conn.Exec(
+		"INSERT OR REPLACE INTO project_topics (project_id, name, thread_id, created_at) VALUES (?, ?, ?, ?)",
+		projectID, name, threadID, time.Now(),
+	)
+	return err
+}
+
+// CountProjectTopics reports how many projects already have a topic.
+func (d *DB) CountProjectTopics() (int, error) {
+	var n int
+	err := d.conn.QueryRow("SELECT COUNT(*) FROM project_topics").Scan(&n)
+	return n, err
+}
+
+// DeleteProjectTopic forgets the topic bound to a project, e.g. after it was deleted in Telegram.
+func (d *DB) DeleteProjectTopic(projectID int64) error {
+	_, err := d.conn.Exec("DELETE FROM project_topics WHERE project_id = ?", projectID)
 	return err
 }

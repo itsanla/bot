@@ -33,6 +33,19 @@ bot/
 
 ---
 
+## 🗂 Topik per project (v1.2.0)
+
+Kalau `TELEGRAM_CHAT_ID` menunjuk supergroup dengan Topics aktif dan bot admin dengan hak Manage Topics,
+tiap project ActiveCollab yang diikuti pemilik token punya satu topik. Notifikasi masuk ke topik project-nya;
+yang tidak bisa dikaitkan ke project jatuh ke General.
+
+- Topik dibuat saat pertama ada notifikasi project itu (mis. `NewProjectNotification` saat ditambahkan), dan oleh
+  sinkronisasi `/projects` tiap 5 menit sebagai jaring pengaman. Pemetaan `project_id` ke `thread_id` ada di tabel `project_topics`.
+- Topik yang dihapus di Telegram dilupakan dan dibuat ulang pada event berikutnya.
+- Untuk DM biasa, semuanya tetap berjalan tanpa topik (thread 0).
+
+---
+
 ## 🧩 Menambah Service Notifikasi Baru di Masa Depan
 
 Setiap service baru cukup mengimplementasikan interface `service.Service`:
