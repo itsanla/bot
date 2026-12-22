@@ -17,6 +17,7 @@ type Client struct {
 	chatID     int64
 	httpClient *http.Client
 	uploadHTTP *http.Client
+	pollHTTP   *http.Client
 }
 
 type sendMessageRequest struct {
@@ -44,6 +45,9 @@ func NewClient(botToken string, chatID int64) *Client {
 		},
 		uploadHTTP: &http.Client{
 			Timeout: 120 * time.Second,
+		},
+		pollHTTP: &http.Client{
+			Timeout: 60 * time.Second,
 		},
 	}
 }
@@ -235,6 +239,10 @@ func (c *Client) CreateForumTopic(name string) (int64, error) {
 }
 
 func (c *Client) call(method string, payload interface{}) (json.RawMessage, error) {
+	return c.callWith(c.httpClient, method, payload)
+}
+
+func (c *Client) callWith(hc *http.Client, method string, payload interface{}) (json.RawMessage, error) {
 	url := fmt.Sprintf("https://api.telegram.org/bot%s/%s", c.botToken, method)
 
 	bodyBytes, err := json.Marshal(payload)
@@ -248,7 +256,7 @@ func (c *Client) call(method string, payload interface{}) (json.RawMessage, erro
 	}
 	req.Header.Set("Content-Type", "application/json")
 
-	resp, err := c.httpClient.Do(req)
+	resp, err := hc.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("http request to telegram failed: %w", err)
 	}
@@ -268,4 +276,44 @@ func (c *Client) call(method string, payload interface{}) (json.RawMessage, erro
 		return nil, fmt.Errorf("telegram API error [%d]: %s", tgResp.ErrorCode, tgResp.Description)
 	}
 	return tgResp.Result, nil
+}
+
+// Update is one incoming Telegram update; only plain messages are read.
+type Update struct {
+	UpdateID int64    `json:"update_id"`
+	Message  *Message `json:"message,omitempty"`
+}
+
+// Message is the part of an incoming message the bot needs.
+type Message struct {
+	MessageID      int64    `json:"message_id"`
+	From           *User    `json:"from,omitempty"`
+	Chat           Chat     `json:"chat"`
+	Text           string   `json:"text"`
+	ReplyToMessage *Message `json:"reply_to_message,omitempty"`
+}
+
+type User struct {
+	ID int64 `json:"id"`
+}
+
+type Chat struct {
+	ID int64 `json:"id"`
+}
+
+// GetUpdates long-polls for new messages. A zero timeoutSec returns immediately.
+func (c *Client) GetUpdates(offset int64, timeoutSec int) ([]Update, error) {
+	raw, err := c.callWith(c.pollHTTP, "getUpdates", map[string]interface{}{
+		"offset":          offset,
+		"timeout":         timeoutSec,
+		"allowed_updates": []string{"message"},
+	})
+	if err != nil {
+		return nil, err
+	}
+	var updates []Update
+	if err := json.Unmarshal(raw, &updates); err != nil {
+		return nil, fmt.Errorf("failed to parse updates: %w", err)
+	}
+	return updates, nil
 }

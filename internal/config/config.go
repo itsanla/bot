@@ -22,6 +22,19 @@ type Config struct {
 	Timezone                 string
 	HermesWebhookURL         string
 	HermesWebhookSecret      string
+
+	// Daily Work Monitoring (AlurKerja): enabled when CamundaURL and DwmChatID are set.
+	CamundaURL      string
+	CamundaUser     string
+	CamundaPassword string
+	DwmEmail        string
+	DwmProcessKey   string
+	DwmTenantID     string
+	DwmChatID       int64
+	DwmStartHour    int
+	DwmEndHour      int
+	DwmInterval     time.Duration
+	DwmRemindEvery  time.Duration
 }
 
 func Load() (*Config, error) {
@@ -73,6 +86,34 @@ func Load() (*Config, error) {
 		return nil, fmt.Errorf("HERMES_WEBHOOK_SECRET is required when HERMES_WEBHOOK_URL is set")
 	}
 
+	dwmChatID := int64(0)
+	if v := os.Getenv("DWM_CHAT_ID"); v != "" {
+		dwmChatID, err = strconv.ParseInt(v, 10, 64)
+		if err != nil {
+			return nil, fmt.Errorf("invalid DWM_CHAT_ID: %w", err)
+		}
+	}
+	camundaURL := os.Getenv("CAMUNDA_URL")
+	if camundaURL != "" && (dwmChatID == 0 || os.Getenv("CAMUNDA_USER") == "" || os.Getenv("CAMUNDA_PASSWORD") == "" || os.Getenv("DWM_EMAIL") == "") {
+		return nil, fmt.Errorf("CAMUNDA_URL requires CAMUNDA_USER, CAMUNDA_PASSWORD, DWM_EMAIL and DWM_CHAT_ID")
+	}
+	dwmInterval, err := time.ParseDuration(getEnv("DWM_POLL_INTERVAL", "1m"))
+	if err != nil || dwmInterval <= 0 {
+		dwmInterval = time.Minute
+	}
+	dwmRemind, err := time.ParseDuration(getEnv("DWM_REMIND_EVERY", "15m"))
+	if err != nil {
+		dwmRemind = 15 * time.Minute
+	}
+	dwmStart, err := strconv.Atoi(getEnv("DWM_START_HOUR", "7"))
+	if err != nil {
+		dwmStart = 7
+	}
+	dwmEnd, err := strconv.Atoi(getEnv("DWM_END_HOUR", "20"))
+	if err != nil {
+		dwmEnd = 20
+	}
+
 	return &Config{
 		Port:                     port,
 		DBPath:                   dbPath,
@@ -86,6 +127,17 @@ func Load() (*Config, error) {
 		Timezone:                 timezone,
 		HermesWebhookURL:         hermesURL,
 		HermesWebhookSecret:      hermesSecret,
+		CamundaURL:               camundaURL,
+		CamundaUser:              os.Getenv("CAMUNDA_USER"),
+		CamundaPassword:          os.Getenv("CAMUNDA_PASSWORD"),
+		DwmEmail:                 os.Getenv("DWM_EMAIL"),
+		DwmProcessKey:            getEnv("DWM_PROCESS_KEY", "Work---Daily-Report-BBO6P"),
+		DwmTenantID:              getEnv("DWM_TENANT_ID", "cd62b784-2bcf-4521-b887-c057bd7ce590"),
+		DwmChatID:                dwmChatID,
+		DwmStartHour:             dwmStart,
+		DwmEndHour:               dwmEnd,
+		DwmInterval:              dwmInterval,
+		DwmRemindEvery:           dwmRemind,
 	}, nil
 }
 

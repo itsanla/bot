@@ -82,6 +82,20 @@ func (d *DB) migrate() error {
 		sent_at DATETIME NOT NULL
 	);
 
+	CREATE TABLE IF NOT EXISTS dwm_tasks (
+		task_id TEXT PRIMARY KEY,
+		kind TEXT NOT NULL,
+		first_message_id INTEGER NOT NULL DEFAULT 0,
+		notified_at DATETIME NOT NULL,
+		last_remind_at DATETIME NOT NULL,
+		submitted_at DATETIME
+	);
+
+	CREATE TABLE IF NOT EXISTS dwm_messages (
+		message_id INTEGER PRIMARY KEY,
+		task_id TEXT NOT NULL
+	);
+
 	CREATE TABLE IF NOT EXISTS service_runs (
 		id INTEGER PRIMARY KEY AUTOINCREMENT,
 		service_name TEXT NOT NULL,
@@ -200,5 +214,71 @@ func (d *DB) IsAttachmentSent(attachmentID int64) (bool, error) {
 // RecordAttachmentSent marks an attachment as forwarded.
 func (d *DB) RecordAttachmentSent(attachmentID int64) error {
 	_, err := d.conn.Exec("INSERT OR IGNORE INTO sent_attachments (attachment_id, sent_at) VALUES (?, ?)", attachmentID, time.Now())
+	return err
+}
+
+// DwmTask is a Daily Work Monitoring task the bot has announced.
+type DwmTask struct {
+	TaskID         string
+	Kind           string
+	FirstMessageID int64
+	LastRemindAt   time.Time
+	Submitted      bool
+}
+
+// GetDwmTask returns the announced task with the given id.
+func (d *DB) GetDwmTask(taskID string) (DwmTask, bool, error) {
+	var t DwmTask
+	var submitted sql.NullTime
+	err := d.conn.QueryRow(`SELECT task_id, kind, first_message_id, last_remind_at, submitted_at FROM dwm_tasks WHERE task_id = ?`, taskID).
+		Scan(&t.TaskID, &t.Kind, &t.FirstMessageID, &t.LastRemindAt, &submitted)
+	if err == sql.ErrNoRows {
+		return DwmTask{}, false, nil
+	}
+	if err != nil {
+		return DwmTask{}, false, err
+	}
+	t.Submitted = submitted.Valid
+	return t, true, nil
+}
+
+// SaveDwmTask records a newly announced task and the message that announced it.
+func (d *DB) SaveDwmTask(taskID, kind string, messageID int64) error {
+	now := time.Now()
+	if _, err := d.conn.Exec(`INSERT OR REPLACE INTO dwm_tasks (task_id, kind, first_message_id, notified_at, last_remind_at) VALUES (?, ?, ?, ?, ?)`,
+		taskID, kind, messageID, now, now); err != nil {
+		return err
+	}
+	return d.RecordDwmMessage(messageID, taskID)
+}
+
+// RecordDwmMessage links a bot message to a task so a reply to it can be matched.
+func (d *DB) RecordDwmMessage(messageID int64, taskID string) error {
+	if messageID == 0 {
+		return nil
+	}
+	_, err := d.conn.Exec(`INSERT OR REPLACE INTO dwm_messages (message_id, task_id) VALUES (?, ?)`, messageID, taskID)
+	return err
+}
+
+// DwmTaskIDByMessage returns the task a bot message belongs to.
+func (d *DB) DwmTaskIDByMessage(messageID int64) (string, bool, error) {
+	var id string
+	err := d.conn.QueryRow(`SELECT task_id FROM dwm_messages WHERE message_id = ?`, messageID).Scan(&id)
+	if err == sql.ErrNoRows {
+		return "", false, nil
+	}
+	return id, err == nil, err
+}
+
+// TouchDwmRemind stores the time of the latest reminder.
+func (d *DB) TouchDwmRemind(taskID string) error {
+	_, err := d.conn.Exec(`UPDATE dwm_tasks SET last_remind_at = ? WHERE task_id = ?`, time.Now(), taskID)
+	return err
+}
+
+// MarkDwmSubmitted stops reminders for a task.
+func (d *DB) MarkDwmSubmitted(taskID string) error {
+	_, err := d.conn.Exec(`UPDATE dwm_tasks SET submitted_at = ? WHERE task_id = ?`, time.Now(), taskID)
 	return err
 }

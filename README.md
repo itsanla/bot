@@ -55,6 +55,22 @@ Tiap lampiran hanya dikirim sekali (tabel `sent_attachments`).
 
 ---
 
+## Daily Work Monitoring dari Telegram (v1.5.0)
+
+Service `dwm` memberi tahu di chat pribadi saat task Plan atau Report Today's Activities (proses
+`Work---Daily-Report-BBO6P` di AlurKerja) terbuka untuk satu akun, lalu mengirimnya dari balasan.
+
+- Polling Camunda REST tiap 1 menit, Senin sampai Jumat jam 07:00 sampai 20:00 WIB. Tiap task diumumkan sekali, lalu
+  diingatkan tiap 15 menit sampai dikirim.
+- Plan: balas pengumuman, satu baris berawalan `+` satu rencana.
+- Report: `+ teks` aktivitas di luar rencana, `- 2 sebagian: alasan` status rencana nomor 2 (bawaan semua selesai),
+  `mood: great|okay|tough` (bawaan okay), `besok: teks` (wajib, satu baris satu rencana), `tantangan: teks`
+  (wajib bila ada task overdue). Kalau ada yang kurang, bot membalas apa yang kurang dan tidak mengirim apa pun.
+- Hanya pesan dari `DWM_CHAT_ID` yang diterima. Pesan lama yang menumpuk saat bot mati dilewati.
+- Variabel: `CAMUNDA_URL` (engine-rest), `CAMUNDA_USER`, `CAMUNDA_PASSWORD`, `DWM_EMAIL`, `DWM_CHAT_ID`; opsional
+  `DWM_PROCESS_KEY`, `DWM_TENANT_ID`, `DWM_POLL_INTERVAL`, `DWM_REMIND_EVERY` (0 = tanpa pengingat),
+  `DWM_START_HOUR`, `DWM_END_HOUR`. Tanpa `CAMUNDA_URL` service ini mati.
+
 ## 🧩 Menambah Service Notifikasi Baru di Masa Depan
 
 Setiap service baru cukup mengimplementasikan interface `service.Service`:
