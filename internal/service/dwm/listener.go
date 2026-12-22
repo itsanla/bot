@@ -67,6 +67,17 @@ func (s *Service) reply(to int64, text string) {
 	}
 }
 
+// replyTask replies about one task and links the reply to it, so answering the reply
+// (for example to fix a rejected submit) is matched to the same task.
+func (s *Service) replyTask(to int64, taskID, text string) {
+	id, err := s.tg.SendMessageToThread(0, to, text)
+	if err != nil {
+		log.Printf("[dwm] reply failed: %v", err)
+		return
+	}
+	_ = s.db.RecordDwmMessage(id, taskID)
+}
+
 func (s *Service) handle(ctx context.Context, m *telegram.Message) {
 	if m.Chat.ID != s.cfg.ChatID || m.From == nil || m.From.ID != s.cfg.ChatID {
 		return
@@ -95,42 +106,42 @@ func (s *Service) handle(ctx context.Context, m *telegram.Message) {
 		return
 	}
 	if rec.Submitted {
-		s.reply(m.MessageID, "Task ini sudah dikirim.")
+		s.replyTask(m.MessageID, taskID, "Task ini sudah dikirim.")
 		return
 	}
 
 	if _, err := s.cam.GetTask(ctx, taskID); errors.Is(err, errTaskGone) {
 		_ = s.db.MarkDwmSubmitted(taskID)
-		s.reply(m.MessageID, "Task ini sudah tidak terbuka (mungkin sudah dikirim dari AlurKerja).")
+		s.replyTask(m.MessageID, taskID, "Task ini sudah tidak terbuka (mungkin sudah dikirim dari AlurKerja).")
 		return
 	} else if err != nil {
-		s.reply(m.MessageID, "<b>Gagal membaca task.</b>\n"+html.EscapeString(err.Error())+"\nTask masih terbuka. Balas lagi pesan pengumuman untuk mengirim ulang.")
+		s.replyTask(m.MessageID, taskID, "<b>Gagal membaca task.</b>\n"+html.EscapeString(err.Error())+"\nTask masih terbuka. Balas lagi pesan pengumuman untuk mengirim ulang.")
 		return
 	}
 
 	vars, problems, summary, err := s.build(ctx, rec.Kind, taskID, text)
 	if err != nil {
-		s.reply(m.MessageID, "<b>Gagal menyiapkan data.</b>\n"+html.EscapeString(err.Error())+"\nTask masih terbuka. Balas lagi pesan pengumuman untuk mengirim ulang.")
+		s.replyTask(m.MessageID, taskID, "<b>Gagal menyiapkan data.</b>\n"+html.EscapeString(err.Error())+"\nTask masih terbuka. Balas lagi pesan pengumuman untuk mengirim ulang.")
 		return
 	}
 	if len(problems) > 0 {
-		s.reply(m.MessageID, "<b>Belum dikirim.</b>\n"+html.EscapeString(strings.Join(problems, "\n"))+"\nBalas lagi pesan pengumuman dengan isi yang diperbaiki.")
+		s.replyTask(m.MessageID, taskID, "<b>Belum dikirim.</b>\n"+html.EscapeString(strings.Join(problems, "\n"))+"\nBalas lagi pesan pengumuman dengan isi yang diperbaiki.")
 		return
 	}
 
 	if err := s.cam.Complete(ctx, taskID, vars); err != nil {
 		if errors.Is(err, errTaskGone) {
 			_ = s.db.MarkDwmSubmitted(taskID)
-			s.reply(m.MessageID, "Task ini sudah tidak terbuka (mungkin sudah dikirim dari AlurKerja).")
+			s.replyTask(m.MessageID, taskID, "Task ini sudah tidak terbuka (mungkin sudah dikirim dari AlurKerja).")
 			return
 		}
 		log.Printf("[dwm] complete task %s failed: %v", taskID, err)
-		s.reply(m.MessageID, "<b>Gagal mengirim ke AlurKerja.</b>\n"+html.EscapeString(err.Error())+"\nTask masih terbuka. Balas lagi pesan pengumuman untuk mengirim ulang.")
+		s.replyTask(m.MessageID, taskID, "<b>Gagal mengirim ke AlurKerja.</b>\n"+html.EscapeString(err.Error())+"\nTask masih terbuka. Balas lagi pesan pengumuman untuk mengirim ulang.")
 		return
 	}
 	_ = s.db.MarkDwmSubmitted(taskID)
 	log.Printf("[dwm] submitted %s task %s", rec.Kind, taskID)
-	s.reply(m.MessageID, "<b>Terkirim: "+titleOf(rec.Kind)+"</b>\n"+summary)
+	s.replyTask(m.MessageID, taskID, "<b>Terkirim: "+titleOf(rec.Kind)+"</b>\n"+summary)
 }
 
 // build turns a reply into the variables of the task, a list of problems that block the
