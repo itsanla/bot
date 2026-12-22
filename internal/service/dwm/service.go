@@ -158,7 +158,7 @@ func (s *Service) announce(ctx context.Context, t camundaTask, kind string) erro
 		b.WriteString("mood: great | okay | tough\n")
 		b.WriteString("besok: rencana besok\n")
 		b.WriteString("besok: rencana besok lainnya</pre>")
-		b.WriteString("\n+ dan mood boleh dihilangkan (mood bawaan okay). besok wajib.")
+		b.WriteString("\nMood boleh dihilangkan (bawaan okay). Baris besok wajib.")
 		if vars["has_overdue_today"].text() == "true" {
 			b.WriteString("\nAda task yang melewati due date, tambahkan baris <code>tantangan: ...</code>.")
 		}
