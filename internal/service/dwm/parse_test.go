@@ -7,31 +7,32 @@ import (
 )
 
 func TestParsePlan(t *testing.T) {
-	items, problems := parsePlan("+ satu\n- detail a\n- detail b\n\n+dua  dengan   spasi\nabaikan\n  + tiga")
-	if len(problems) != 0 || len(items) != 3 {
-		t.Fatalf("got %v %v", items, problems)
+	items, problems := parsePlan("+ personal\n- buat bot\n- tes bot\n\n+ alursekolah\n- classroom\nabaikan\n+ sendiri")
+	if len(problems) != 0 {
+		t.Fatal(problems)
 	}
-	if items[0] != "satu: detail a; detail b" || items[1] != "dua dengan spasi" || items[2] != "tiga" {
+	want := []string{"[personal] buat bot", "[personal] tes bot", "[alursekolah] classroom", "sendiri"}
+	if strings.Join(items, "|") != strings.Join(want, "|") {
 		t.Fatalf("got %v", items)
 	}
-	if _, p := parsePlan("tanpa plus"); len(p) == 0 {
-		t.Fatal("expected a problem")
+	if got, _ := parsePlan("- tanpa kategori\n- dua"); len(got) != 2 || got[0] != "tanpa kategori" {
+		t.Fatalf("got %v", got)
 	}
-	if _, p := parsePlan("- yatim\n+ a"); len(p) != 1 {
-		t.Fatalf("orphan detail must be a problem, got %v", p)
+	if _, p := parsePlan("tanpa tanda"); len(p) == 0 {
+		t.Fatal("expected a problem")
 	}
 }
 
 func TestParseReportDefaults(t *testing.T) {
 	planned := []planItem{{Aktivitas: "a"}, {Aktivitas: "b"}}
-	in, problems := parseReport("+ ekstra\n- rinci\n\nbesok\n+ lanjut a\n- sisa\n+ lanjut b", planned, false)
+	in, problems := parseReport("+ lain\n- ekstra\n\nbesok\n- lanjut a\n- lanjut b", planned, false)
 	if len(problems) != 0 {
 		t.Fatal(problems)
 	}
 	if in.Planned[0].Status != statusDone || in.Mood != "okay" || len(in.Extra) != 1 || len(in.Tomorrow) != 2 {
 		t.Fatalf("%+v", in)
 	}
-	if in.Extra[0] != "ekstra: rinci" || in.Tomorrow[0] != "lanjut a: sisa" {
+	if in.Extra[0] != "[lain] ekstra" || in.Tomorrow[0] != "lanjut a" || in.Tomorrow[1] != "lanjut b" {
 		t.Fatalf("%+v", in)
 	}
 	vars, err := in.variables()
@@ -50,16 +51,27 @@ func TestParseReportDefaults(t *testing.T) {
 	}
 }
 
-func TestParseReportInlineTomorrow(t *testing.T) {
-	in, problems := parseReport("besok: satu\n- rinci", []planItem{{Aktivitas: "a"}}, false)
-	if len(problems) != 0 || len(in.Tomorrow) != 1 || in.Tomorrow[0] != "satu: rinci" {
-		t.Fatalf("%+v %v", in, problems)
+func TestParseReportTomorrowForms(t *testing.T) {
+	for _, text := range []string{
+		"besok\n+ satu\n+ dua",
+		"+ besok\n- satu\n- dua",
+		"Besok:\n- satu\n- dua",
+		"besok: satu\n- dua",
+	} {
+		in, problems := parseReport(text, []planItem{{Aktivitas: "a"}}, false)
+		if len(problems) != 0 || strings.Join(in.Tomorrow, "|") != "satu|dua" {
+			t.Errorf("%q => %+v %v", text, in.Tomorrow, problems)
+		}
+	}
+	in, _ := parseReport("besok\n+ alursekolah\n- backup\n- arsitektur", nil, false)
+	if strings.Join(in.Tomorrow, "|") != "[alursekolah] backup|[alursekolah] arsitektur" {
+		t.Fatalf("%v", in.Tomorrow)
 	}
 }
 
 func TestParseReportStatus(t *testing.T) {
 	planned := []planItem{{Aktivitas: "a"}, {Aktivitas: "b"}, {Aktivitas: "c"}}
-	in, problems := parseReport("2 sebagian: nunggu review\n3 tidak dikerjakan: libur\nmood: Tough\nbesok\n+ x\ntantangan: <b>macet</b>", planned, true)
+	in, problems := parseReport("2 sebagian: nunggu review\n3 tidak dikerjakan: libur\nmood: Tough\nbesok\n- x\ntantangan: <b>macet</b>", planned, true)
 	if len(problems) != 0 {
 		t.Fatal(problems)
 	}
@@ -74,9 +86,9 @@ func TestParseReportStatus(t *testing.T) {
 
 func TestParseReportProblems(t *testing.T) {
 	planned := []planItem{{Aktivitas: "a"}}
-	_, problems := parseReport("1 sebagian\n4 selesai\nmood: senang\n- yatim", planned, true)
+	_, problems := parseReport("1 sebagian\n4 selesai\nmood: senang", planned, true)
 	joined := strings.Join(problems, "|")
-	for _, want := range []string{"nomor 4", "butuh alasan", "mood harus", "besok", "tantangan", "Baris -"} {
+	for _, want := range []string{"nomor 4", "butuh alasan", "mood harus", "besok", "tantangan"} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("missing problem %q in %q", want, joined)
 		}

@@ -143,7 +143,7 @@ func (s *Service) announce(ctx context.Context, t camundaTask, kind string) erro
 	}
 
 	if kind == kindPlan {
-		b.WriteString("\nBalas pesan ini. + untuk poin, - untuk detailnya:\n<pre>+ kategori\n- detail\n\n+ kategori 2\n- detail</pre>")
+		b.WriteString("\nBalas pesan ini. + untuk kategori, - untuk tiap poin:\n<pre>+ kategori\n- poin 1\n- poin 2\n\n+ kategori 2\n- poin 1</pre>")
 	} else {
 		planned := plannedOf(vars["daily_plan"].text())
 		if len(planned) > 0 {
@@ -153,9 +153,9 @@ func (s *Service) announce(ctx context.Context, t camundaTask, kind string) erro
 			}
 		}
 		b.WriteString("\nBalas pesan ini. Semua rencana dianggap selesai. Yang wajib hanya bagian besok.\n")
-		b.WriteString("<pre>+ kegiatan lain hari ini\n- detail\n\n")
+		b.WriteString("<pre>+ kategori kegiatan lain hari ini\n- poin 1\n- poin 2\n\n")
 		b.WriteString("2 sebagian: alasan\n\n")
-		b.WriteString("besok\n+ rencana besok\n- detail\n+ rencana besok 2</pre>")
+		b.WriteString("besok\n- rencana besok 1\n- rencana besok 2</pre>")
 		b.WriteString("\nBaris <code>2 sebagian: alasan</code> (atau <code>2 tidak: alasan</code>) hanya dipakai kalau rencana nomor 2 belum selesai penuh. Opsional: <code>mood: great</code> (great, okay, tough; bawaan okay).")
 		if vars["has_overdue_today"].text() == "true" {
 			b.WriteString("\nAda task yang melewati due date, tambahkan baris <code>tantangan: ...</code>.")
