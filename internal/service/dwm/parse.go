@@ -30,10 +30,11 @@ type tomorrowItem struct {
 
 var (
 	plusLine    = regexp.MustCompile(`^\+\s*(.+)$`)
-	statusLine  = regexp.MustCompile(`(?i)^-\s*(\d+)\s*(selesai|sebagian|tidak(?:\s+dikerjakan)?)\s*(?::\s*(.*))?$`)
+	minusLine   = regexp.MustCompile(`^-\s*(.+)$`)
+	statusLine  = regexp.MustCompile(`(?i)^(\d+)\s+(selesai|sebagian|tidak(?:\s+dikerjakan)?)\s*(?::\s*(.*))?$`)
 	moodLine    = regexp.MustCompile(`(?i)^mood\s*:\s*(\S+)\s*$`)
 	problemLine = regexp.MustCompile(`(?i)^tantangan\s*:\s*(.+)$`)
-	tomorrow    = regexp.MustCompile(`(?i)^besok\s*:\s*(.+)$`)
+	tomorrow    = regexp.MustCompile(`(?i)^besok\s*(?::\s*(.*))?$`)
 )
 
 func cleanItem(s string) string {
@@ -45,17 +46,63 @@ func cleanItem(s string) string {
 	return string(r)
 }
 
-// parsePlan reads a Plan reply: every line that starts with + is one planned activity.
+// point is a + line with the - lines written under it.
+type point struct {
+	title   string
+	details []string
+}
+
+// text is what the form stores: "title: detail; detail".
+func (p point) text() string {
+	if len(p.details) == 0 {
+		return cleanItem(p.title)
+	}
+	return cleanItem(p.title + ": " + strings.Join(p.details, "; "))
+}
+
+// addPoint appends a + line to list and returns the index of the new point.
+func addPoint(list *[]point, title string) {
+	*list = append(*list, point{title: strings.TrimSpace(title)})
+}
+
+// addDetail attaches a - line to the last point of list.
+func addDetail(list []point, detail string) bool {
+	if len(list) == 0 {
+		return false
+	}
+	list[len(list)-1].details = append(list[len(list)-1].details, strings.TrimSpace(detail))
+	return true
+}
+
+func texts(list []point) []string {
+	out := make([]string, 0, len(list))
+	for _, p := range list {
+		if t := p.text(); t != "" {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+const detailProblem = "Baris - harus berada di bawah baris + (itu detail dari poin di atasnya)."
+
+// parsePlan reads a Plan reply: every + line is one planned activity and the - lines under
+// it are its details.
 func parsePlan(text string) (items []string, problems []string) {
-	for _, line := range strings.Split(text, "\n") {
-		if m := plusLine.FindStringSubmatch(strings.TrimSpace(line)); m != nil {
-			if it := cleanItem(m[1]); it != "" {
-				items = append(items, it)
+	var list []point
+	for _, raw := range strings.Split(text, "\n") {
+		line := strings.TrimSpace(raw)
+		if m := plusLine.FindStringSubmatch(line); m != nil {
+			addPoint(&list, m[1])
+		} else if m := minusLine.FindStringSubmatch(line); m != nil {
+			if !addDetail(list, m[1]) {
+				problems = append(problems, detailProblem)
 			}
 		}
 	}
+	items = texts(list)
 	if len(items) == 0 {
-		problems = append(problems, "Tidak ada baris yang diawali +. Satu baris satu rencana.")
+		problems = append(problems, "Tidak ada baris yang diawali +. Satu baris + satu rencana.")
 	}
 	return items, problems
 }
@@ -71,11 +118,13 @@ type reportInput struct {
 
 // parseReport reads a Report reply against the planned items of the task.
 //
-//   - teks                          activity done that was not planned
-//   - N selesai|sebagian|tidak [: catatan]   status of planned item N (default selesai)
+//   - poin                          activity done that was not planned
+//   - detail                        detail of the + point above it
+//     2 selesai|sebagian|tidak [: catatan]   status of planned item 2 (default selesai)
 //     mood: great|okay|tough          default okay
 //     tantangan: teks                 required when a task is overdue
-//     besok: teks                     one line per item of tomorrow's plan, required
+//     besok                           from here on + and - lines are tomorrow's plan (required);
+//     "besok: teks" adds one tomorrow point directly
 func parseReport(text string, planned []planItem, hasOverdue bool) (reportInput, []string) {
 	in := reportInput{Mood: "okay"}
 	in.Planned = make([]planItem, len(planned))
@@ -83,15 +132,28 @@ func parseReport(text string, planned []planItem, hasOverdue bool) (reportInput,
 		in.Planned[i] = planItem{Aktivitas: p.Aktivitas, Status: statusDone}
 	}
 	var problems []string
+	var extra, next []point
+	inTomorrow := false
 
 	for _, raw := range strings.Split(text, "\n") {
 		line := strings.TrimSpace(raw)
 		if line == "" {
 			continue
 		}
+		list := &extra
+		if inTomorrow {
+			list = &next
+		}
 		if m := plusLine.FindStringSubmatch(line); m != nil {
-			if it := cleanItem(m[1]); it != "" {
-				in.Extra = append(in.Extra, it)
+			addPoint(list, m[1])
+		} else if m := minusLine.FindStringSubmatch(line); m != nil {
+			if !addDetail(*list, m[1]) {
+				problems = append(problems, detailProblem)
+			}
+		} else if m := tomorrow.FindStringSubmatch(line); m != nil {
+			inTomorrow = true
+			if strings.TrimSpace(m[1]) != "" {
+				addPoint(&next, m[1])
 			}
 		} else if m := statusLine.FindStringSubmatch(line); m != nil {
 			var n int
@@ -118,20 +180,18 @@ func parseReport(text string, planned []planItem, hasOverdue bool) (reportInput,
 			in.Mood, in.MoodGiven = mood, true
 		} else if m := problemLine.FindStringSubmatch(line); m != nil {
 			in.Challenges = strings.TrimSpace(m[1])
-		} else if m := tomorrow.FindStringSubmatch(line); m != nil {
-			if it := cleanItem(m[1]); it != "" {
-				in.Tomorrow = append(in.Tomorrow, it)
-			}
 		}
 	}
+	in.Extra, in.Tomorrow = texts(extra), texts(next)
 
 	for i, p := range in.Planned {
 		if p.Status != statusDone && p.Catatan == "" {
-			problems = append(problems, fmt.Sprintf("Rencana %d: status %s butuh catatan, tulis \"- %d %s: alasan\".", i+1, strings.ToLower(p.Status), i+1, strings.ToLower(strings.Fields(p.Status)[0])))
+			word := strings.ToLower(strings.Fields(p.Status)[0])
+			problems = append(problems, fmt.Sprintf("Rencana %d: status %s butuh alasan, tulis \"%d %s: alasan\".", i+1, word, i+1, word))
 		}
 	}
 	if len(in.Tomorrow) == 0 {
-		problems = append(problems, "Rencana besok kosong, tulis \"besok: ...\" (satu baris satu rencana).")
+		problems = append(problems, "Rencana besok kosong. Tulis baris \"besok\", lalu poin + di bawahnya.")
 	}
 	if hasOverdue && in.Challenges == "" {
 		problems = append(problems, "Ada task yang melewati due date, tulis \"tantangan: ...\".")

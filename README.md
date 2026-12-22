@@ -62,10 +62,12 @@ Service `dwm` memberi tahu di chat pribadi saat task Plan atau Report Today's Ac
 
 - Polling Camunda REST tiap 1 menit, Senin sampai Jumat jam 07:00 sampai 20:00 WIB. Tiap task diumumkan sekali, lalu
   diingatkan tiap 15 menit sampai dikirim.
-- Plan: balas pengumuman, satu baris berawalan `+` satu rencana.
-- Report: `+ teks` aktivitas di luar rencana, `- 2 sebagian: alasan` status rencana nomor 2 (bawaan semua selesai),
-  `mood: great|okay|tough` (bawaan okay), `besok: teks` (wajib, satu baris satu rencana), `tantangan: teks`
-  (wajib bila ada task overdue). Kalau ada yang kurang, bot membalas apa yang kurang dan tidak mengirim apa pun.
+- Plan: balas pengumuman, `+ kategori` satu poin dan `- detail` di bawahnya (detail digabung ke poin: `kategori: detail; detail`).
+- Report: semua rencana dianggap selesai. `+ poin` dan `- detail` = aktivitas di luar rencana. `2 sebagian: alasan` atau
+  `2 tidak: alasan` mengubah status rencana nomor 2. Baris `besok` membuka bagian rencana besok (wajib): `+` dan `-` di
+  bawahnya adalah rencana besok (`besok: teks` = satu poin langsung). `mood: great|okay|tough` (bawaan okay),
+  `tantangan: teks` (wajib bila ada task overdue). Kalau ada yang kurang, bot membalas apa yang kurang dan tidak
+  mengirim apa pun.
 - Hanya pesan dari `DWM_CHAT_ID` yang diterima. Pesan lama yang menumpuk saat bot mati dilewati.
 - Variabel: `CAMUNDA_URL` (engine-rest), `CAMUNDA_USER`, `CAMUNDA_PASSWORD`, `DWM_EMAIL`, `DWM_CHAT_ID`; opsional
   `DWM_PROCESS_KEY`, `DWM_TENANT_ID`, `DWM_POLL_INTERVAL`, `DWM_REMIND_EVERY` (0 = tanpa pengingat),
