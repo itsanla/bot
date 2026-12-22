@@ -66,7 +66,7 @@ Service `dwm` memberi tahu di chat pribadi saat task Plan atau Report Today's Ac
   `[kategori] poin`. Baris `+` tanpa `-` jadi satu rencana sendiri, baris `-` tanpa `+` jadi rencana tanpa kategori.
 - Report: semua rencana dianggap selesai. `+ kategori` dan `- poin` = aktivitas di luar rencana. `2 sebagian: alasan`
   atau `2 tidak: alasan` mengubah status rencana nomor 2. Baris `besok` (atau `+ besok`) membuka rencana besok (wajib):
-  tiap `- poin` di bawahnya satu rencana. `mood: great|okay|tough` (bawaan okay), `tantangan: teks` (wajib bila ada
+  tiap `- poin` di bawahnya satu rencana. `mood: great|okay|tough` (wajib), `tantangan: teks` (wajib bila ada
   task overdue). Kalau ada yang kurang, bot membalas apa yang kurang dan tidak mengirim apa pun.
 - Hanya pesan dari `DWM_CHAT_ID` yang diterima. Pesan lama yang menumpuk saat bot mati dilewati.
 - Variabel: `CAMUNDA_URL` (engine-rest), `CAMUNDA_USER`, `CAMUNDA_PASSWORD`, `DWM_EMAIL`, `DWM_CHAT_ID`; opsional

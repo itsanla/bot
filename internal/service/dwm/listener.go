@@ -177,10 +177,6 @@ func (s *Service) build(ctx context.Context, kind, taskID, text string) (map[str
 	for _, e := range in.Extra {
 		fmt.Fprintf(&b, "+ %s\n", html.EscapeString(e))
 	}
-	mood := in.Mood
-	if !in.MoodGiven {
-		mood += " (bawaan)"
-	}
-	fmt.Fprintf(&b, "Mood: %s\nBesok: %d rencana", mood, len(in.Tomorrow))
+	fmt.Fprintf(&b, "Mood: %s\nBesok: %d rencana", in.Mood, len(in.Tomorrow))
 	return vars, nil, b.String(), nil
 }

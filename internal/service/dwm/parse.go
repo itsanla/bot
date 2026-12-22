@@ -112,18 +112,17 @@ type reportInput struct {
 	Extra      []string
 	Tomorrow   []string
 	Mood       string
-	MoodGiven  bool
 	Challenges string
 }
 
 // parseReport reads a Report reply against the planned items of the task. "+ kategori" with
 // "- poin" lines under it lists activities done that were not planned. A line "N selesai",
 // "N sebagian: alasan" or "N tidak: alasan" sets the status of planned item N (default selesai).
-// "mood: great|okay|tough" defaults to okay and "tantangan: teks" is required when a task is
+// "mood: great|okay|tough" is required and "tantangan: teks" is required when a task is
 // overdue. The line "besok" (or "+ besok") starts tomorrow's plan, which is required: the +
 // and - lines after it are tomorrow's items.
 func parseReport(text string, planned []planItem, hasOverdue bool) (reportInput, []string) {
-	in := reportInput{Mood: "okay"}
+	var in reportInput
 	in.Planned = make([]planItem, len(planned))
 	for i, p := range planned {
 		in.Planned[i] = planItem{Aktivitas: p.Aktivitas, Status: statusDone}
@@ -178,7 +177,7 @@ func parseReport(text string, planned []planItem, hasOverdue bool) (reportInput,
 				problems = append(problems, "mood harus great, okay, atau tough.")
 				continue
 			}
-			in.Mood, in.MoodGiven = mood, true
+			in.Mood = mood
 		} else if m := problemLine.FindStringSubmatch(line); m != nil {
 			in.Challenges = strings.TrimSpace(m[1])
 		}
@@ -193,6 +192,9 @@ func parseReport(text string, planned []planItem, hasOverdue bool) (reportInput,
 	}
 	if len(in.Tomorrow) == 0 {
 		problems = append(problems, "Rencana besok kosong. Tulis baris \"besok\", lalu satu baris \"- poin\" untuk tiap rencana.")
+	}
+	if in.Mood == "" {
+		problems = append(problems, "mood belum diisi, tulis \"mood: great\", \"mood: okay\", atau \"mood: tough\".")
 	}
 	if hasOverdue && in.Challenges == "" {
 		problems = append(problems, "Ada task yang melewati due date, tulis \"tantangan: ...\".")

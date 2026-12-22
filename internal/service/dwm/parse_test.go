@@ -25,7 +25,7 @@ func TestParsePlan(t *testing.T) {
 
 func TestParseReportDefaults(t *testing.T) {
 	planned := []planItem{{Aktivitas: "a"}, {Aktivitas: "b"}}
-	in, problems := parseReport("+ lain\n- ekstra\n\nbesok\n- lanjut a\n- lanjut b", planned, false)
+	in, problems := parseReport("+ lain\n- ekstra\n\nbesok\n- lanjut a\n- lanjut b\nmood: okay", planned, false)
 	if len(problems) != 0 {
 		t.Fatal(problems)
 	}
@@ -53,10 +53,10 @@ func TestParseReportDefaults(t *testing.T) {
 
 func TestParseReportTomorrowForms(t *testing.T) {
 	for _, text := range []string{
-		"besok\n+ satu\n+ dua",
-		"+ besok\n- satu\n- dua",
-		"Besok:\n- satu\n- dua",
-		"besok: satu\n- dua",
+		"besok\n+ satu\n+ dua\nmood: okay",
+		"+ besok\n- satu\n- dua\nmood: okay",
+		"Besok:\n- satu\n- dua\nmood: okay",
+		"besok: satu\n- dua\nmood: okay",
 	} {
 		in, problems := parseReport(text, []planItem{{Aktivitas: "a"}}, false)
 		if len(problems) != 0 || strings.Join(in.Tomorrow, "|") != "satu|dua" {
@@ -99,5 +99,12 @@ func TestPlannedOf(t *testing.T) {
 	got := plannedOf(`[{"aktivitas":"a","status":null},{"aktivitas":"x","unplanned":true},{"aktivitas":" "}]`)
 	if len(got) != 1 || got[0].Aktivitas != "a" {
 		t.Fatalf("%v", got)
+	}
+}
+
+func TestParseReportMoodRequired(t *testing.T) {
+	_, problems := parseReport("besok\n- x", []planItem{{Aktivitas: "a"}}, false)
+	if len(problems) != 1 || !strings.Contains(problems[0], "mood belum diisi") {
+		t.Fatalf("got %v", problems)
 	}
 }
