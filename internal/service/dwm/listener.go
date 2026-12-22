@@ -104,13 +104,13 @@ func (s *Service) handle(ctx context.Context, m *telegram.Message) {
 		s.reply(m.MessageID, "Task ini sudah tidak terbuka (mungkin sudah dikirim dari AlurKerja).")
 		return
 	} else if err != nil {
-		s.reply(m.MessageID, "Gagal membaca task: "+html.EscapeString(err.Error()))
+		s.reply(m.MessageID, "<b>Gagal membaca task.</b>\n"+html.EscapeString(err.Error())+"\nTask masih terbuka. Balas lagi pesan pengumuman untuk mengirim ulang.")
 		return
 	}
 
 	vars, problems, summary, err := s.build(ctx, rec.Kind, taskID, text)
 	if err != nil {
-		s.reply(m.MessageID, "Gagal menyiapkan data: "+html.EscapeString(err.Error()))
+		s.reply(m.MessageID, "<b>Gagal menyiapkan data.</b>\n"+html.EscapeString(err.Error())+"\nTask masih terbuka. Balas lagi pesan pengumuman untuk mengirim ulang.")
 		return
 	}
 	if len(problems) > 0 {
@@ -125,7 +125,7 @@ func (s *Service) handle(ctx context.Context, m *telegram.Message) {
 			return
 		}
 		log.Printf("[dwm] complete task %s failed: %v", taskID, err)
-		s.reply(m.MessageID, "<b>Gagal mengirim ke AlurKerja.</b>\n"+html.EscapeString(err.Error()))
+		s.reply(m.MessageID, "<b>Gagal mengirim ke AlurKerja.</b>\n"+html.EscapeString(err.Error())+"\nTask masih terbuka. Balas lagi pesan pengumuman untuk mengirim ulang.")
 		return
 	}
 	_ = s.db.MarkDwmSubmitted(taskID)
