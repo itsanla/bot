@@ -64,6 +64,8 @@ Service `dwm` memberi tahu di chat pribadi saat task Plan atau Report Today's Ac
   diingatkan tiap 15 menit sampai dikirim.
 - Plan: balas pengumuman. `+ kategori` membuka kelompok dan tiap `- poin` di bawahnya satu rencana, disimpan sebagai
   `[kategori] poin`. Baris `+` tanpa `-` jadi satu rencana sendiri, baris `-` tanpa `+` jadi rencana tanpa kategori.
+  Pengumuman menampilkan rencana dari laporan kemarin. Balasan `ok` memakainya apa adanya, `ok` lalu baris `+`/`-`
+  menambah poin, dan balasan tanpa `ok` menggantikan seluruh rencana.
 - Report: semua rencana dianggap selesai. `+ kategori` dan `- poin` = aktivitas di luar rencana. `2 sebagian: alasan`
   atau `2 tidak: alasan` mengubah status rencana nomor 2. Baris `besok` (atau `+ besok`) membuka rencana besok (wajib):
   tiap `- poin` di bawahnya satu rencana. `mood: great|okay|tough` (wajib), `tantangan: teks` (wajib bila ada

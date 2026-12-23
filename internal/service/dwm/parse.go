@@ -89,11 +89,28 @@ func (g *group) done() []string {
 	return g.items
 }
 
-// parsePlan reads a Plan reply: "+ kategori" with "- poin" lines under it.
-func parsePlan(text string) (items []string, problems []string) {
+var okLine = regexp.MustCompile(`(?i)^(ok|oke)$`)
+
+// parsePlan reads a Plan reply: "+ kategori" with "- poin" lines under it. When the draft (the
+// plan the user filled in as tomorrow's plan in the last report) is not empty, a first line "ok"
+// keeps the draft and the + and - lines after it are added to it. Without "ok" the reply
+// replaces the draft entirely.
+func parsePlan(text string, draft []string) (items []string, problems []string) {
 	var g group
+	useDraft := false
+	started := false
 	for _, raw := range strings.Split(text, "\n") {
 		line := strings.TrimSpace(raw)
+		if line == "" {
+			continue
+		}
+		if !started {
+			started = true
+			if okLine.MatchString(line) {
+				useDraft = true
+				continue
+			}
+		}
 		if m := plusLine.FindStringSubmatch(line); m != nil {
 			g.category(m[1])
 		} else if m := minusLine.FindStringSubmatch(line); m != nil {
@@ -101,8 +118,15 @@ func parsePlan(text string) (items []string, problems []string) {
 		}
 	}
 	items = g.done()
+	if useDraft {
+		if len(draft) == 0 {
+			problems = append(problems, "Tidak ada rencana dari laporan kemarin untuk dipakai. Tulis \"+ kategori\" lalu satu baris \"- poin\" untuk tiap poin.")
+			return nil, problems
+		}
+		items = append(append([]string{}, draft...), items...)
+	}
 	if len(items) == 0 {
-		problems = append(problems, "Tidak ada poin. Tulis \"+ kategori\" lalu satu baris \"- poin\" untuk tiap poin.")
+		problems = append(problems, "Tidak ada poin. Tulis \"ok\" untuk memakai rencana kemarin, atau \"+ kategori\" lalu satu baris \"- poin\" untuk tiap poin.")
 	}
 	return items, problems
 }
@@ -241,6 +265,16 @@ func planVariables(items []string) (map[string]string, error) {
 		return nil, err
 	}
 	return map[string]string{"daily_plan": string(b)}, nil
+}
+
+// draftOf lists the activities of the daily_plan variable of a Plan task, which the process
+// prefills from the tomorrow plan of the last report.
+func draftOf(raw string) []string {
+	var out []string
+	for _, p := range plannedOf(raw) {
+		out = append(out, cleanItem(p.Aktivitas))
+	}
+	return out
 }
 
 // plannedOf reads the daily_plan variable of a Report task, keeping only planned items.

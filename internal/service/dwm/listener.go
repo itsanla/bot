@@ -148,7 +148,11 @@ func (s *Service) handle(ctx context.Context, m *telegram.Message) {
 // submit, and a summary for the confirmation message.
 func (s *Service) build(ctx context.Context, kind, taskID, text string) (map[string]string, []string, string, error) {
 	if kind == kindPlan {
-		items, problems := parsePlan(text)
+		tv, err := s.cam.Variables(ctx, taskID)
+		if err != nil {
+			return nil, nil, "", err
+		}
+		items, problems := parsePlan(text, draftOf(tv["daily_plan"].text()))
 		if len(problems) > 0 {
 			return nil, problems, "", nil
 		}

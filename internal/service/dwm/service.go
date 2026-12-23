@@ -143,7 +143,17 @@ func (s *Service) announce(ctx context.Context, t camundaTask, kind string) erro
 	}
 
 	if kind == kindPlan {
-		b.WriteString("\nBalas pesan ini. + untuk kategori, - untuk tiap poin:\n<pre>+ kategori\n- poin 1\n- poin 2\n\n+ kategori 2\n- poin 1</pre>")
+		draft := draftOf(vars["daily_plan"].text())
+		if len(draft) > 0 {
+			b.WriteString("\nRencana dari laporan kemarin:\n")
+			for i, d := range draft {
+				fmt.Fprintf(&b, "%d. %s\n", i+1, html.EscapeString(d))
+			}
+			b.WriteString("\nBalas pesan ini. Tulis <code>ok</code> untuk memakai rencana itu. Untuk menambah, tulis <code>ok</code> lalu baris + dan -. Tanpa <code>ok</code>, balasan menggantikan seluruh rencana.\n")
+			b.WriteString("<pre>ok\n+ kategori\n- poin tambahan</pre>")
+		} else {
+			b.WriteString("\nBalas pesan ini. + untuk kategori, - untuk tiap poin:\n<pre>+ kategori\n- poin 1\n- poin 2\n\n+ kategori 2\n- poin 1</pre>")
+		}
 	} else {
 		planned := plannedOf(vars["daily_plan"].text())
 		if len(planned) > 0 {

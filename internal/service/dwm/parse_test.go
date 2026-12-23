@@ -7,7 +7,7 @@ import (
 )
 
 func TestParsePlan(t *testing.T) {
-	items, problems := parsePlan("+ personal\n- buat bot\n- tes bot\n\n+ alursekolah\n- classroom\nabaikan\n+ sendiri")
+	items, problems := parsePlan("+ personal\n- buat bot\n- tes bot\n\n+ alursekolah\n- classroom\nabaikan\n+ sendiri", nil)
 	if len(problems) != 0 {
 		t.Fatal(problems)
 	}
@@ -15,10 +15,10 @@ func TestParsePlan(t *testing.T) {
 	if strings.Join(items, "|") != strings.Join(want, "|") {
 		t.Fatalf("got %v", items)
 	}
-	if got, _ := parsePlan("- tanpa kategori\n- dua"); len(got) != 2 || got[0] != "tanpa kategori" {
+	if got, _ := parsePlan("- tanpa kategori\n- dua", nil); len(got) != 2 || got[0] != "tanpa kategori" {
 		t.Fatalf("got %v", got)
 	}
-	if _, p := parsePlan("tanpa tanda"); len(p) == 0 {
+	if _, p := parsePlan("tanpa tanda", nil); len(p) == 0 {
 		t.Fatal("expected a problem")
 	}
 }
@@ -106,5 +106,27 @@ func TestParseReportMoodRequired(t *testing.T) {
 	_, problems := parseReport("besok\n- x", []planItem{{Aktivitas: "a"}}, false)
 	if len(problems) != 1 || !strings.Contains(problems[0], "mood belum diisi") {
 		t.Fatalf("got %v", problems)
+	}
+}
+
+func TestParsePlanDraft(t *testing.T) {
+	draft := []string{"[personal] a", "[alursekolah] b"}
+	items, problems := parsePlan("ok", draft)
+	if len(problems) != 0 || strings.Join(items, "|") != "[personal] a|[alursekolah] b" {
+		t.Fatalf("%v %v", items, problems)
+	}
+	items, _ = parsePlan("OK\n+ baru\n- c", draft)
+	if strings.Join(items, "|") != "[personal] a|[alursekolah] b|[baru] c" {
+		t.Fatalf("%v", items)
+	}
+	items, _ = parsePlan("+ lain\n- d", draft)
+	if strings.Join(items, "|") != "[lain] d" {
+		t.Fatalf("%v", items)
+	}
+	if _, p := parsePlan("ok", nil); len(p) == 0 {
+		t.Fatal("expected a problem without draft")
+	}
+	if got := draftOf(`[{"aktivitas":"x"},{"aktivitas":"y","unplanned":true},{"aktivitas":" "}]`); len(got) != 1 || got[0] != "x" {
+		t.Fatalf("%v", got)
 	}
 }
